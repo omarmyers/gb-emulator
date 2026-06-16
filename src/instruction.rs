@@ -24,14 +24,19 @@ pub enum Instruction {
     XOR(ArithmeticTarget),
     // (Compare) - just like SUB except the result of the subtraction is not stored back into A
     CP(ArithmeticTarget),
-    INC8(ByteTarget),
-    INC16(WordTarget),
-    DEC8(ByteTarget),
-    DEC16(WordTarget),
+    // (Increment) - increment the value in a 8-bit register by 1
+    INC8(ArithmeticTarget),
+    // (Increment) - increment the value in a 16-bit register by 1 (does not modify flags)
+    INC16(Register16BitTarget),
+    // (Decrement) - decrement the value in a 8-bit register by 1
+    DEC8(ArithmeticTarget),
+    // (Decrement) - decrement the value in a 16-bit register by 1 (does not modify flags)
+    DEC16(Register16BitTarget),
     // Jump
     JP(JumpTest),
 }
 
+#[derive(Clone, Copy)]
 pub enum ArithmeticTarget {
     A,
     B,
@@ -43,26 +48,8 @@ pub enum ArithmeticTarget {
     HLI, // (HL indirect) - represents the memory at the address stored in HL
 }
 
-pub enum ByteTarget {
-    A,
-    B,
-    C,
-    D,
-    E,
-    H,
-    L,
-    HLI,
-}
-
-pub enum WordTarget {
-    BC,
-    DE,
-    HL,
-    SP,
-}
-
+#[derive(Clone, Copy)]
 pub enum Register16BitTarget {
-    AF,
     BC,
     DE,
     HL,
@@ -88,6 +75,46 @@ impl Instruction {
 
     fn from_byte_not_prefixed(byte: u8) -> Option<Instruction> {
         match byte {
+            0x03 => Some(Instruction::INC16(Register16BitTarget::BC)),
+            0x04 => Some(Instruction::INC8(ArithmeticTarget::B)),
+            0x05 => Some(Instruction::DEC8(ArithmeticTarget::B)),
+
+            0x09 => Some(Instruction::ADDHL(Register16BitTarget::BC)),
+
+            0x0B => Some(Instruction::DEC16(Register16BitTarget::BC)),
+            0x0C => Some(Instruction::INC8(ArithmeticTarget::C)),
+            0x0D => Some(Instruction::DEC8(ArithmeticTarget::C)),
+
+            0x13 => Some(Instruction::INC16(Register16BitTarget::DE)),
+            0x14 => Some(Instruction::INC8(ArithmeticTarget::D)),
+            0x15 => Some(Instruction::DEC8(ArithmeticTarget::D)),
+
+            0x19 => Some(Instruction::ADDHL(Register16BitTarget::DE)),
+
+            0x1B => Some(Instruction::DEC16(Register16BitTarget::DE)),
+            0x1C => Some(Instruction::INC8(ArithmeticTarget::E)),
+            0x1D => Some(Instruction::DEC8(ArithmeticTarget::E)),
+
+            0x23 => Some(Instruction::INC16(Register16BitTarget::HL)),
+            0x24 => Some(Instruction::INC8(ArithmeticTarget::H)),
+            0x25 => Some(Instruction::DEC8(ArithmeticTarget::H)),
+
+            0x29 => Some(Instruction::ADDHL(Register16BitTarget::HL)),
+
+            0x2B => Some(Instruction::DEC16(Register16BitTarget::HL)),
+            0x2C => Some(Instruction::INC8(ArithmeticTarget::L)),
+            0x2D => Some(Instruction::DEC8(ArithmeticTarget::L)),
+
+            0x33 => Some(Instruction::INC16(Register16BitTarget::SP)),
+            0x34 => Some(Instruction::INC8(ArithmeticTarget::HLI)),
+            0x35 => Some(Instruction::DEC8(ArithmeticTarget::HLI)),
+
+            0x39 => Some(Instruction::ADDHL(Register16BitTarget::SP)),
+
+            0x3B => Some(Instruction::DEC16(Register16BitTarget::SP)),
+            0x3C => Some(Instruction::INC8(ArithmeticTarget::A)),
+            0x3D => Some(Instruction::DEC8(ArithmeticTarget::A)),
+
             0x80 => Some(Instruction::ADD(ArithmeticTarget::B)),
             0x81 => Some(Instruction::ADD(ArithmeticTarget::C)),
             0x82 => Some(Instruction::ADD(ArithmeticTarget::D)),
@@ -150,6 +177,15 @@ impl Instruction {
             0xB5 => Some(Instruction::OR(ArithmeticTarget::L)),
             0xB6 => Some(Instruction::OR(ArithmeticTarget::HLI)),
             0xB7 => Some(Instruction::OR(ArithmeticTarget::A)),
+
+            0xB8 => Some(Instruction::CP(ArithmeticTarget::B)),
+            0xB9 => Some(Instruction::CP(ArithmeticTarget::C)),
+            0xBA => Some(Instruction::CP(ArithmeticTarget::D)),
+            0xBB => Some(Instruction::CP(ArithmeticTarget::E)),
+            0xBC => Some(Instruction::CP(ArithmeticTarget::H)),
+            0xBD => Some(Instruction::CP(ArithmeticTarget::L)),
+            0xBE => Some(Instruction::CP(ArithmeticTarget::HLI)),
+            0xBF => Some(Instruction::CP(ArithmeticTarget::A)),
             _ => None,
         }
     }

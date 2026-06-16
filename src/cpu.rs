@@ -61,19 +61,27 @@ impl Cpu {
                 self.pc.wrapping_add(1)
             }
             Instruction::INC8(target) => {
-                // self.read_inc_dec_target(target).wrapping_add(1);
+                let value = self.read_arithmetic_target(target);
+                let result = self.inc8(value);
+                self.write_arithmetic_target(target, result);
                 self.pc.wrapping_add(1)
             }
             Instruction::INC16(target) => {
-                // self.read_inc_dec_target(target).wrapping_add(1);
+                let value = self.read_register16_target(target);
+                let result = self.inc16(value);
+                self.write_register16_target(target, result);
                 self.pc.wrapping_add(1)
             }
             Instruction::DEC8(target) => {
-                // self.read_inc_dec_target(target).wrapping_sub(1);
+                let value = self.read_arithmetic_target(target);
+                let result = self.dec8(value);
+                self.write_arithmetic_target(target, result);
                 self.pc.wrapping_add(1)
             }
             Instruction::DEC16(target) => {
-                // self.read_inc_dec_target(target).wrapping_sub(1);
+                let value = self.read_register16_target(target);
+                let result = self.dec16(value);
+                self.write_register16_target(target, result);
                 self.pc.wrapping_add(1)
             }
             Instruction::JP(test) => {
@@ -167,6 +175,36 @@ impl Cpu {
         new_value
     }
 
+    fn inc8(&mut self, value: u8) -> u8 {
+        let result = value.wrapping_add(1);
+
+        self.registers.f.zero = result == 0;
+        self.registers.f.subtract = false;
+        self.registers.f.half_carry = (value & 0x0F) == 0x0F;
+        // Carry flag unchanged
+
+        result
+    }
+
+    fn dec8(&mut self, value: u8) -> u8 {
+        let result = value.wrapping_sub(1);
+
+        self.registers.f.zero = result == 0;
+        self.registers.f.subtract = true;
+        self.registers.f.half_carry = (value & 0x0F) == 0;
+        // Carry flag unchanged
+
+        result
+    }
+
+    fn inc16(&mut self, value: u16) -> u16 {
+        value.wrapping_add(1)
+    }
+
+    fn dec16(&mut self, value: u16) -> u16 {
+        value.wrapping_sub(1)
+    }
+
     fn read_arithmetic_target(&self, target: ArithmeticTarget) -> u8 {
         match target {
             ArithmeticTarget::A => self.registers.a,
@@ -182,13 +220,36 @@ impl Cpu {
         }
     }
 
+    fn write_arithmetic_target(&mut self, target: ArithmeticTarget, value: u8) {
+        match target {
+            ArithmeticTarget::A => self.registers.a = value,
+            ArithmeticTarget::B => self.registers.b = value,
+            ArithmeticTarget::C => self.registers.c = value,
+            ArithmeticTarget::D => self.registers.d = value,
+            ArithmeticTarget::E => self.registers.e = value,
+            ArithmeticTarget::H => self.registers.h = value,
+            ArithmeticTarget::L => self.registers.l = value,
+            ArithmeticTarget::HLI => {
+                self.bus.write_byte(self.registers.get_hl(), value);
+            }
+        }
+    }
+
     fn read_register16_target(&self, target: Register16BitTarget) -> u16 {
         match target {
-            Register16BitTarget::AF => self.registers.get_af(),
             Register16BitTarget::BC => self.registers.get_bc(),
             Register16BitTarget::DE => self.registers.get_de(),
             Register16BitTarget::HL => self.registers.get_hl(),
             Register16BitTarget::SP => self.sp,
+        }
+    }
+
+    fn write_register16_target(&mut self, target: Register16BitTarget, value: u16) {
+        match target {
+            Register16BitTarget::BC => self.registers.set_bc(value),
+            Register16BitTarget::DE => self.registers.set_de(value),
+            Register16BitTarget::HL => self.registers.set_hl(value),
+            Register16BitTarget::SP => self.sp = value,
         }
     }
 }
