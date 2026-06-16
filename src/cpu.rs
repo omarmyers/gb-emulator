@@ -49,17 +49,17 @@ impl CPU {
             }
             Instruction::AND(target) => {
                 let value = self.read_arithmetic_target(target);
-                self.registers.a &= value;
+                self.and(value);
                 self.pc.wrapping_add(1)
             }
             Instruction::OR(target) => {
                 let value = self.read_arithmetic_target(target);
-                self.registers.a |= value;
+                self.or(value);
                 self.pc.wrapping_add(1)
             }
             Instruction::XOR(target) => {
                 let value = self.read_arithmetic_target(target);
-                self.registers.a ^= value;
+                self.xor(value);
                 self.pc.wrapping_add(1)
             }
             Instruction::CP(target) => {
@@ -127,13 +127,13 @@ impl CPU {
                 }
             },
             Instruction::POP(target) => {
-                let value = self.read_stack_target(target);
-                self.push(value);
+                let value = self.pop();
+                self.write_stack_target(target, value);
                 self.pc.wrapping_add(1)
             }
             Instruction::PUSH(target) => {
-                let value = self.pop();
-                self.write_stack_target(target, value);
+                let value = self.read_stack_target(target);
+                self.push(value);
                 self.pc.wrapping_add(1)
             }
             Instruction::CALL(cond) => {
@@ -360,6 +360,30 @@ impl CPU {
         self.pc = next_pc;
     }
 
+    fn and(&mut self, value: u8) {
+        self.registers.a &= value;
+        self.registers.f.zero = self.registers.a == 0;
+        self.registers.f.subtract = false;
+        self.registers.f.half_carry = true;
+        self.registers.f.carry = false;
+    }
+
+    fn or(&mut self, value: u8) {
+        self.registers.a |= value;
+        self.registers.f.zero = self.registers.a == 0;
+        self.registers.f.subtract = false;
+        self.registers.f.half_carry = false;
+        self.registers.f.carry = false;
+    }
+
+    fn xor(&mut self, value: u8) {
+        self.registers.a ^= value;
+        self.registers.f.zero = self.registers.a == 0;
+        self.registers.f.subtract = false;
+        self.registers.f.half_carry = false;
+        self.registers.f.carry = false;
+    }
+
     fn push(&mut self, value: u16) {
         // Decrease the stack pointer by 1
         self.sp = self.sp.wrapping_sub(1);
@@ -413,10 +437,13 @@ impl CPU {
     }
 
     fn read_next_byte(&self) -> u8 {
-        0
+        self.bus.read_byte(self.pc.wrapping_add(1))
     }
 
     fn read_next_word(&self) -> u16 {
-        0
+        let lsb = self.bus.read_byte(self.pc.wrapping_add(1)) as u16;
+        let msb = self.bus.read_byte(self.pc.wrapping_add(2)) as u16;
+
+        (msb << 8) | lsb
     }
 }

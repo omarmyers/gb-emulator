@@ -1,8 +1,7 @@
 pub enum Instruction {
     // Adds specifc register's contents to the A register's contents
     ADD(ArithmeticTarget),
-    // (Add to HL) - Just like ADD except that the value of the carry flag is also added to the
-    // number
+    // (Add to HL) - Adds a 16-bit register value to HL. Carry is not used as an input
     ADDHL(Register16BitTarget),
     // (add with carry) - Just like ADD except thtat the value of the carry flag is also added to
     // the number

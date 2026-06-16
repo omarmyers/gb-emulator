@@ -1,5 +1,5 @@
 pub struct MemoryBus {
-    memory: [u8; 0xFFFF],
+    memory: [u8; 0x10000],
 }
 
 impl MemoryBus {
