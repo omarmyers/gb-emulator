@@ -35,9 +35,9 @@ pub enum Instruction {
     JP(JumpCond),
     // Jump to a certain amount relative to the current program counter dependent on the same
     // conditions
-    // JR(JumpTest),
+    JR(JumpCond),
     // Jump to the address stored in HL
-    // JPI(JumpTest),
+    JPHL,
     LD(LoadType),
     // (Push) - add values to the stack
     PUSH(StackTarget),

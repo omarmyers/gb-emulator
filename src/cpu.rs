@@ -95,6 +95,11 @@ impl CPU {
                 let jump_conditions = self.get_jump_conditions(cond);
                 self.jump(jump_conditions)
             }
+            Instruction::JR(cond) => {
+                let jump_conditions = self.get_jump_conditions(cond);
+                self.jump_relative(jump_conditions)
+            }
+            Instruction::JPHL => self.registers.get_hl(),
             Instruction::LD(load_type) => match load_type {
                 LoadType::Byte(target, source) => {
                     let source_value = match source {
@@ -149,20 +154,6 @@ impl CPU {
                 self.is_halted = true;
                 self.pc.wrapping_add(1)
             }
-        }
-    }
-
-    fn jump(&self, should_jump: bool) -> u16 {
-        if should_jump {
-            // Gameboy is little endian so read pc + 2 as most significant bit and pc + 1 as least
-            // significant bit
-            let least_significant_byte = self.bus.read_byte(self.pc + 1) as u16;
-            let most_significant_byte = self.bus.read_byte(self.pc + 2) as u16;
-            (most_significant_byte << 8) | least_significant_byte
-        } else {
-            // If we don't jump we need to still move the program counter forward by 3 since the
-            // jump instruction is 3 bytes wide (1 byte for tag and 2 bytes for jump address)
-            self.pc.wrapping_add(3)
         }
     }
 
@@ -416,6 +407,29 @@ impl CPU {
 
         // Return the value with the most and least significant byte together
         (msb << 8) | lsb
+    }
+
+    fn jump(&self, should_jump: bool) -> u16 {
+        if should_jump {
+            // Gameboy is little endian so read pc + 2 as most significant bit and pc + 1 as least
+            // significant bit
+            let least_significant_byte = self.bus.read_byte(self.pc + 1) as u16;
+            let most_significant_byte = self.bus.read_byte(self.pc + 2) as u16;
+            (most_significant_byte << 8) | least_significant_byte
+        } else {
+            // If we don't jump we need to still move the program counter forward by 3 since the
+            // jump instruction is 3 bytes wide (1 byte for tag and 2 bytes for jump address)
+            self.pc.wrapping_add(3)
+        }
+    }
+
+    fn jump_relative(&self, should_jump: bool) -> u16 {
+        if should_jump {
+            let offset = self.read_next_byte() as i8;
+            self.pc.wrapping_add(2).wrapping_add_signed(offset as i16)
+        } else {
+            self.pc.wrapping_add(2)
+        }
     }
 
     fn call(&mut self, should_jump: bool) -> u16 {
