@@ -32,8 +32,26 @@ pub enum Instruction {
     DEC8(ArithmeticTarget),
     // (Decrement) - decrement the value in a 16-bit register by 1 (does not modify flags)
     DEC16(Register16BitTarget),
-    // Jump
-    JP(JumpTest),
+    // Jump to a particular address dependent on certain conditions
+    JP(JumpCond),
+    // Jump to a certain amount relative to the current program counter dependent on the same
+    // conditions
+    // JR(JumpTest),
+    // Jump to the address stored in HL
+    // JPI(JumpTest),
+    LD(LoadType),
+    // (Push) - add values to the stack
+    PUSH(StackTarget),
+    // (POP) - get values back from the stack
+    POP(StackTarget),
+    // (Call)
+    CALL(JumpCond),
+    // (Return)
+    RET(JumpCond),
+    // (No-operation) - effectively does nothing except advance the program counter by 1
+    NOP,
+    // (Halt) - gives the game the ability to stop the CPU from executing any more instructions
+    HALT,
 }
 
 #[derive(Clone, Copy)]
@@ -56,12 +74,46 @@ pub enum Register16BitTarget {
     SP,
 }
 
-pub enum JumpTest {
+pub enum JumpCond {
     NotZero,
     Zero,
     NotCarry,
     Carry,
     Always,
+}
+
+pub enum LoadType {
+    Byte(LoadByteTarget, LoadByteSource),
+}
+
+pub enum LoadByteTarget {
+    A,
+    B,
+    C,
+    D,
+    E,
+    H,
+    L,
+    HLI,
+}
+
+pub enum LoadByteSource {
+    A,
+    B,
+    C,
+    D,
+    E,
+    H,
+    L,
+    D8,
+    HLI,
+}
+
+pub enum StackTarget {
+    BC,
+    DE,
+    HL,
+    AF,
 }
 
 impl Instruction {

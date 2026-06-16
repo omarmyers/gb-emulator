@@ -1,18 +1,25 @@
 use crate::{
     bus::MemoryBus,
-    instruction::{ArithmeticTarget, Instruction, JumpTest, Register16BitTarget},
+    instruction::{
+        ArithmeticTarget, Instruction, JumpCond, LoadByteSource, LoadByteTarget, LoadType,
+        Register16BitTarget, StackTarget,
+    },
     register::Registers,
 };
 
-struct Cpu {
+struct CPU {
     pub(crate) registers: Registers,
     pub(crate) pc: u16, // Program counter
     pub(crate) sp: u16, // Stack pointer
     pub(crate) bus: MemoryBus,
+    pub(crate) is_halted: bool, // Halt flag
 }
 
-impl Cpu {
+impl CPU {
     fn execute(&mut self, instruction: Instruction) -> u16 {
+        if self.is_halted {
+            return self.pc;
+        }
         match instruction {
             Instruction::ADD(target) => {
                 let value = self.read_arithmetic_target(target);
@@ -84,15 +91,63 @@ impl Cpu {
                 self.write_register16_target(target, result);
                 self.pc.wrapping_add(1)
             }
-            Instruction::JP(test) => {
-                let jump_conditions = match test {
-                    JumpTest::NotZero => !self.registers.f.zero,
-                    JumpTest::NotCarry => !self.registers.f.carry,
-                    JumpTest::Zero => self.registers.f.zero,
-                    JumpTest::Carry => self.registers.f.carry,
-                    JumpTest::Always => true,
-                };
+            Instruction::JP(cond) => {
+                let jump_conditions = self.get_jump_conditions(cond);
                 self.jump(jump_conditions)
+            }
+            Instruction::LD(load_type) => match load_type {
+                LoadType::Byte(target, source) => {
+                    let source_value = match source {
+                        LoadByteSource::A => self.registers.a,
+                        LoadByteSource::B => self.registers.b,
+                        LoadByteSource::C => self.registers.c,
+                        LoadByteSource::D => self.registers.d,
+                        LoadByteSource::E => self.registers.e,
+                        LoadByteSource::H => self.registers.h,
+                        LoadByteSource::L => self.registers.l,
+                        LoadByteSource::D8 => self.read_next_byte(),
+                        LoadByteSource::HLI => self.bus.read_byte(self.registers.get_hl()),
+                    };
+                    match target {
+                        LoadByteTarget::A => self.registers.a = source_value,
+                        LoadByteTarget::B => self.registers.b = source_value,
+                        LoadByteTarget::C => self.registers.c = source_value,
+                        LoadByteTarget::D => self.registers.d = source_value,
+                        LoadByteTarget::E => self.registers.e = source_value,
+                        LoadByteTarget::H => self.registers.h = source_value,
+                        LoadByteTarget::L => self.registers.l = source_value,
+                        LoadByteTarget::HLI => {
+                            self.bus.write_byte(self.registers.get_hl(), source_value)
+                        }
+                    }
+                    match source {
+                        LoadByteSource::D8 => self.pc.wrapping_add(2),
+                        _ => self.pc.wrapping_add(1),
+                    }
+                }
+            },
+            Instruction::POP(target) => {
+                let value = self.read_stack_target(target);
+                self.push(value);
+                self.pc.wrapping_add(1)
+            }
+            Instruction::PUSH(target) => {
+                let value = self.pop();
+                self.write_stack_target(target, value);
+                self.pc.wrapping_add(1)
+            }
+            Instruction::CALL(cond) => {
+                let jump_conditions = self.get_jump_conditions(cond);
+                self.call(jump_conditions)
+            }
+            Instruction::RET(cond) => {
+                let jump_conditions = self.get_jump_conditions(cond);
+                self.return_(jump_conditions)
+            }
+            Instruction::NOP => self.pc.wrapping_add(1),
+            Instruction::HALT => {
+                self.is_halted = true;
+                self.pc.wrapping_add(1)
             }
         }
     }
@@ -252,9 +307,37 @@ impl Cpu {
             Register16BitTarget::SP => self.sp = value,
         }
     }
+
+    fn read_stack_target(&self, target: StackTarget) -> u16 {
+        match target {
+            StackTarget::BC => self.registers.get_bc(),
+            StackTarget::DE => self.registers.get_de(),
+            StackTarget::HL => self.registers.get_hl(),
+            StackTarget::AF => self.registers.get_af(),
+        }
+    }
+
+    fn write_stack_target(&mut self, target: StackTarget, value: u16) {
+        match target {
+            StackTarget::BC => self.registers.set_bc(value),
+            StackTarget::DE => self.registers.set_de(value),
+            StackTarget::HL => self.registers.set_hl(value),
+            StackTarget::AF => self.registers.set_af(value),
+        }
+    }
+
+    fn get_jump_conditions(&mut self, cond: JumpCond) -> bool {
+        match cond {
+            JumpCond::NotZero => !self.registers.f.zero,
+            JumpCond::NotCarry => !self.registers.f.carry,
+            JumpCond::Zero => self.registers.f.zero,
+            JumpCond::Carry => self.registers.f.carry,
+            JumpCond::Always => true,
+        }
+    }
 }
 
-impl Cpu {
+impl CPU {
     fn step(&mut self) {
         let mut instruction_byte = self.bus.read_byte(self.pc);
         let prefixed = instruction_byte == 0xCB;
@@ -275,5 +358,65 @@ impl Cpu {
         };
 
         self.pc = next_pc;
+    }
+
+    fn push(&mut self, value: u16) {
+        // Decrease the stack pointer by 1
+        self.sp = self.sp.wrapping_sub(1);
+
+        // Write the most significant byte of the 16 bit value into memory at the location the
+        // stack pointer is now pointing to
+        self.bus.write_byte(self.sp, ((value & 0xFF00) >> 8) as u8);
+
+        // Decrease the stack pointer by 1
+        self.sp = self.sp.wrapping_sub(1);
+
+        // Write the least significant byte into memory at the stack pointer location
+        self.bus.write_byte(self.sp, (value & 0x00FF) as u8);
+    }
+
+    fn pop(&mut self) -> u16 {
+        // Read the least significant byte of the 16 bit value from memory at the location the
+        // stack pointer is pointing to
+        let lsb = self.bus.read_byte(self.sp) as u16;
+
+        // Increment the stack pointer
+        self.sp = self.sp.wrapping_add(1);
+
+        // Read the most significant byte of the 16 bit value at the location the stack pointer is
+        // now pointing to
+        let msb = self.bus.read_byte(self.sp) as u16;
+
+        // Increment the stack pointer
+        self.sp = self.sp.wrapping_add(1);
+
+        // Return the value with the most and least significant byte together
+        (msb << 8) | lsb
+    }
+
+    fn call(&mut self, should_jump: bool) -> u16 {
+        let next_pc = self.pc.wrapping_add(3);
+        if should_jump {
+            self.push(next_pc);
+            self.read_next_word()
+        } else {
+            next_pc
+        }
+    }
+
+    fn return_(&mut self, should_jump: bool) -> u16 {
+        if should_jump {
+            self.pop()
+        } else {
+            self.pc.wrapping_add(1)
+        }
+    }
+
+    fn read_next_byte(&self) -> u8 {
+        0
+    }
+
+    fn read_next_word(&self) -> u16 {
+        0
     }
 }
